@@ -1,0 +1,18 @@
+replicaCount: 2
+
+image:
+  repository: CHANGE-ME.dkr.ecr.ap-south-1.amazonaws.com/demo-eks-app
+  tag: latest
+  pullPolicy: IfNotPresent
+
+service:
+  type: LoadBalancer
+  port: 80
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi

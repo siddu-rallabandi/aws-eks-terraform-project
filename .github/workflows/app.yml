@@ -1,0 +1,52 @@
+name: Build and deploy app
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", "helm/**"]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: ap-south-1
+  ECR_REPO: demo-eks-app
+  CLUSTER_NAME: demo-eks-cluster
+
+jobs:
+  build-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Log in to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push image
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          TAG: ${{ github.sha }}
+        run: |
+          docker build --build-arg VERSION=$TAG -t $REGISTRY/$ECR_REPO:$TAG app/
+          docker push $REGISTRY/$ECR_REPO:$TAG
+
+      - name: Deploy with Helm
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          TAG: ${{ github.sha }}
+        run: |
+          aws eks update-kubeconfig --region $AWS_REGION --name $CLUSTER_NAME
+          helm upgrade --install demo-app helm/demo-app \
+            --set image.repository=$REGISTRY/$ECR_REPO \
+            --set image.tag=$TAG \
+            --wait --timeout 5m
+          kubectl get svc demo-app
